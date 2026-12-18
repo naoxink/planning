@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mi día en línea</title>
+<meta name="claude:search" content="Planificador de un día en forma de línea de tiempo vertical. Se añaden tareas con hora, se marcan una a una como hechas y siempre destaca la siguiente, sin perder de vista lo pasado ni lo que queda. Los datos se guardan en el navegador. Parecido a una agenda diaria o to-do list con timeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef2f7;--surface:#fff;--ink:#16233a;--muted:#66758b;--line:#c8d3e1;
+  --accent:#2f5bff;--accent-soft:#e3eaff;--done:#1f9d6b;--now:#f08a1c;
+  color-scheme:light;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#0f1623;--surface:#182233;--ink:#e7edf6;--muted:#92a0b5;--line:#2c3b54;--accent:#7c9bff;--accent-soft:#223056;--done:#4fd1a0;--now:#ffa94d;color-scheme:dark}
+}
+:root[data-theme="dark"]{--bg:#0f1623;--surface:#182233;--ink:#e7edf6;--muted:#92a0b5;--line:#2c3b54;--accent:#7c9bff;--accent-soft:#223056;--done:#4fd1a0;--now:#ffa94d;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:640px;margin:0 auto;padding:1.5rem 1rem 4rem}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+header h1{margin:.1rem 0 0;font-size:clamp(1.9rem,6vw,2.6rem);line-height:1.05;font-weight:800;letter-spacing:-.02em}
+#rel{margin:0;color:var(--accent);font-weight:600}
+.nav{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+.nav button,.nav input{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:.4rem .85rem;min-height:2.4rem}
+.nav .arrow{width:2.4rem;padding:0;font-size:1.2rem}
+.nav button:hover{border-color:var(--accent)}
+.prog{margin:0 0 1.8rem}
+.prog p{margin:0 0 .4rem;font-weight:600}
+.track{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+#bar{height:100%;width:0;background:var(--done);border-radius:99px;transition:width .35s}
+
+#tl{list-style:none;margin:0;padding:0}
+.it,.nowrow{display:grid;grid-template-columns:3.2rem 28px 1fr;column-gap:.7rem;position:relative;padding-bottom:1rem}
+.it::before,.nowrow::before{content:"";position:absolute;left:calc(3.2rem + .7rem + 13px);top:0;bottom:0;width:2px;background:var(--line)}
+.it:first-child::before{top:1rem}
+.it.done::before{background:var(--done)}
+#tl>:last-child{padding-bottom:.4rem}
+#tl>:last-child::before{bottom:auto;height:1rem}
+.tm{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;padding-top:.5rem;color:var(--muted)}
+.it.next .tm{color:var(--accent);font-size:1.1rem}
+.it.late .tm{color:var(--now)}
+.it.done .tm{opacity:.6}
+.dot{position:relative;z-index:1;width:28px;height:28px;margin-top:.4rem;border-radius:50%;border:2px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0;font-weight:800;line-height:1;color:#fff}
+.dot:hover{border-color:var(--accent)}
+.it.next .dot{border-color:var(--accent);box-shadow:0 0 0 5px var(--accent-soft)}
+.it.done .dot{background:var(--done);border-color:var(--done)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:.7rem .9rem;min-width:0}
+.it.next .card{border:2px solid var(--accent);border-radius:20px;padding:1rem 1.1rem}
+.it.done .card{opacity:.6;background:transparent}
+.it.done h3{text-decoration:line-through}
+.card h3{margin:0;font-size:1.05rem;font-weight:600;overflow-wrap:anywhere}
+.it.next h3{font-size:1.4rem;font-weight:800;letter-spacing:-.01em}
+.card p{margin:.2rem 0 0;color:var(--muted);overflow-wrap:anywhere;white-space:pre-line}
+.badge{display:inline-block;margin-bottom:.35rem;padding:.1rem .6rem;border-radius:99px;background:var(--accent);color:var(--surface);font-size:.85rem;font-weight:600}
+.acts{display:flex;gap:.9rem;margin-top:.5rem}
+.acts button{background:none;border:0;padding:.2rem 0;color:var(--muted);font-size:.9rem;text-decoration:underline}
+.acts button:hover{color:var(--ink)}
+.nowrow .tm{color:var(--now);padding-top:0}
+.nowrow .dot{width:12px;height:12px;margin:.35rem 8px 0;background:var(--now);border:0}
+.nowrow .nl{height:2px;margin-top:calc(.35rem + 5px);background:var(--now);border-radius:2px}
+.nowrow{padding-bottom:.7rem}
+.empty{margin:0 0 1.5rem;padding:1.2rem;border:2px dashed var(--line);border-radius:16px;color:var(--muted)}
+
+form{margin-top:1.8rem;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:1rem;display:grid;grid-template-columns:7rem 1fr;gap:.6rem}
+form h2{grid-column:1/-1;margin:0;font-size:1.1rem}
+form input,form textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:.5rem .65rem}
+form textarea{grid-column:1/-1;resize:vertical;min-height:2.6rem}
+.fa{grid-column:1/-1;display:flex;gap:.6rem;flex-wrap:wrap}
+.primary{background:var(--accent);color:var(--surface);border:0;border-radius:10px;padding:.55rem 1.1rem;font-weight:600}
+.ghost{background:none;border:1px solid var(--line);border-radius:10px;padding:.55rem 1rem}
+#status{min-height:1.4rem;margin:.8rem 0 0;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){#bar{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p id="rel"></p>
+    <h1 id="title"></h1>
+    <div class="nav">
+      <button class="arrow" id="prev" aria-label="Día anterior">‹</button>
+      <input type="date" id="date" aria-label="Elegir día">
+      <button class="arrow" id="next" aria-label="Día siguiente">›</button>
+      <button id="goToday">Hoy</button>
+      <button id="goTomorrow">Mañana</button>
+    </div>
+    <div class="prog"><p id="count"></p><div class="track"><div id="bar"></div></div></div>
+  </header>
+
+  <ol id="tl" aria-label="Tareas del día"></ol>
+
+  <form id="form" autocomplete="off">
+    <h2 id="formTitle">Añadir tarea</h2>
+    <input type="time" id="fTime" value="09:00" required aria-label="Hora">
+    <input type="text" id="fTitle" placeholder="¿Qué hay que hacer?" maxlength="120" required aria-label="Tarea">
+    <textarea id="fNote" placeholder="Nota (opcional)" maxlength="300" aria-label="Nota"></textarea>
+    <div class="fa">
+      <button class="primary" id="fSubmit" type="submit">Añadir</button>
+      <button class="ghost" id="fCancel" type="button" hidden>Cancelar</button>
+      <button class="ghost" id="move" type="button" hidden>Pasar pendientes al día siguiente</button>
+    </div>
+  </form>
+  <p id="status" role="status"></p>
+</main>
+
+<script>
+const KEY='timeline-dia:v1';
+let data={};
+try{data=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){data={}}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){say('No se pudo guardar en este navegador.')}};
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const addDays=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
+const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const plus=(t,m)=>{const [h,mi]=t.split(':').map(Number);const v=(h*60+mi+m)%1440;return pad(Math.floor(v/60))+':'+pad(v%60)};
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function say(m){$('#status').textContent=m}
+
+let day=addDays(iso(new Date()),1), editing=null, firstRender=true;
+
+function render(){
+  const today=iso(new Date()), now=nowHM(), isToday=day===today;
+  const list=(data[day]||[]).slice().sort((a,b)=>a.time.localeCompare(b.time));
+  const done=list.filter(t=>t.done).length;
+  const next=list.find(t=>!t.done);
+  const d=new Date(day+'T12:00');
+  const f=new Intl.DateTimeFormat('es',{weekday:'long',day:'numeric',month:'long'}).format(d);
+  $('#title').textContent=f.charAt(0).toUpperCase()+f.slice(1);
+  const diff=Math.round((d-new Date(today+'T12:00'))/864e5);
+  $('#rel').textContent=({'-1':'Ayer','0':'Hoy','1':'Mañana'})[diff]||(diff>0?'Dentro de '+diff+' días':'Hace '+(-diff)+' días');
+  $('#date').value=day;
+  $('#count').textContent=list.length?done+' de '+list.length+(list.length===1?' hecha':' hechas'):'Sin tareas todavía';
+  $('#bar').style.width=list.length?(done/list.length*100)+'%':'0%';
+  $('#move').hidden=!list.some(t=>!t.done);
+
+  const ol=$('#tl'); ol.replaceChildren();
+  if(!list.length){
+    const li=el('li','empty','Nada planeado para este día. Añade la primera tarea con su hora y verás aquí la línea del día.');
+    ol.appendChild(li);
+  }
+  let nowDone=false, nextLi=null;
+  const nowRow=()=>{const r=el('li','nowrow');r.append(el('span','tm',now),el('span','dot'),el('div','nl'));r.setAttribute('aria-label','Ahora son las '+now);return r};
+  list.forEach(t=>{
+    if(isToday&&!nowDone&&t.time>now){ol.appendChild(nowRow());nowDone=true}
+    const isNext=t===next;
+    const late=isToday&&!t.done&&t.time<now;
+    const li=el('li','it '+(t.done?'done':isNext?'next':'todo')+(late?' late':''));
+    const dot=el('button','dot',t.done?'✓':'');
+    dot.type='button';
+    dot.setAttribute('aria-pressed',String(t.done));
+    dot.setAttribute('aria-label',(t.done?'Desmarcar: ':'Marcar como hecha: ')+t.title);
+    dot.onclick=()=>{t.done=!t.done;save();render()};
+    const card=el('div','card');
+    if(isNext)card.appendChild(el('span','badge','Siguiente'));
+    card.appendChild(el('h3',null,t.title));
+    if(t.note)card.appendChild(el('p',null,t.note));
+    const acts=el('div','acts');
+    const ed=el('button',null,'Editar');ed.type='button';ed.setAttribute('aria-label','Editar: '+t.title);
+    ed.onclick=()=>startEdit(t);
+    const del=el('button',null,'Borrar');del.type='button';del.setAttribute('aria-label','Borrar: '+t.title);
+    del.onclick=()=>{data[day]=data[day].filter(x=>x.id!==t.id);if(editing===t.id)stopEdit();save();render();say('Tarea borrada.')};
+    acts.append(ed,del);card.appendChild(acts);
+    li.append(el('span','tm',t.time),dot,card);
+    ol.appendChild(li);
+    if(isNext)nextLi=li;
+  });
+  if(isToday&&!nowDone&&list.length)ol.appendChild(nowRow());
+  if(firstRender&&nextLi){setTimeout(()=>nextLi.scrollIntoView({block:'center'}),50)}
+  firstRender=false;
+}
+
+function startEdit(t){
+  editing=t.id;
+  $('#fTime').value=t.time;$('#fTitle').value=t.title;$('#fNote').value=t.note||'';
+  $('#formTitle').textContent='Editar tarea';$('#fSubmit').textContent='Guardar cambios';$('#fCancel').hidden=false;
+  $('#form').scrollIntoView({behavior:'smooth',block:'center'});$('#fTitle').focus();
+}
+function stopEdit(){
+  editing=null;$('#fTitle').value='';$('#fNote').value='';
+  $('#formTitle').textContent='Añadir tarea';$('#fSubmit').textContent='Añadir';$('#fCancel').hidden=true;
+}
+$('#fCancel').onclick=stopEdit;
+
+$('#form').onsubmit=e=>{
+  e.preventDefault();
+  const time=$('#fTime').value, title=$('#fTitle').value.trim(), note=$('#fNote').value.trim();
+  if(!title||!time)return;
+  data[day]=data[day]||[];
+  if(editing){
+    const t=data[day].find(x=>x.id===editing);
+    if(t){t.time=time;t.title=title;t.note=note}
+    stopEdit();say('Cambios guardados.');
+  }else{
+    data[day].push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),time,title,note,done:false});
+    $('#fTitle').value='';$('#fNote').value='';$('#fTime').value=plus(time,60);
+    $('#fTitle').focus();say('Tarea añadida.');
+  }
+  save();render();
+};
+
+$('#move').onclick=()=>{
+  const pend=(data[day]||[]).filter(t=>!t.done);
+  if(!pend.length)return;
+  const to=addDays(day,1);
+  data[to]=(data[to]||[]).concat(pend);
+  data[day]=data[day].filter(t=>t.done);
+  save();render();
+  say(pend.length+(pend.length===1?' tarea pasada':' tareas pasadas')+' al día siguiente.');
+};
+
+const go=s=>{day=s;if(editing)stopEdit();say('');firstRender=true;render()};
+$('#prev').onclick=()=>go(addDays(day,-1));
+$('#next').onclick=()=>go(addDays(day,1));
+$('#goToday').onclick=()=>go(iso(new Date()));
+$('#goTomorrow').onclick=()=>go(addDays(iso(new Date()),1));
+$('#date').onchange=e=>{if(e.target.value)go(e.target.value)};
+
+render();
+setInterval(()=>{if(day===iso(new Date()))render()},60000);
+</script>
+</body>
+</html>
