@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mi día en línea</title>
-<meta name="claude:search" content="Planificador de un día en forma de línea de tiempo vertical. Se añaden tareas con hora, se marcan una a una como hechas y siempre destaca la siguiente, sin perder de vista lo pasado ni lo que queda. Los datos se guardan en el navegador. Parecido a una agenda diaria o to-do list con timeline.">
+<meta name="claude:search" content="Planificador de un día en forma de línea de tiempo vertical. Se añaden tareas con hora, se marcan una a una como hechas y siempre destaca la siguiente, sin perder de vista lo pasado ni lo que queda. Los datos se guardan en el navegador y cada día se puede compartir como enlace de solo lectura. Parecido a una agenda diaria o to-do list con timeline.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
 <style>
@@ -77,11 +77,24 @@ form textarea{grid-column:1/-1;resize:vertical;min-height:2.6rem}
 .primary{background:var(--accent);color:var(--surface);border:0;border-radius:10px;padding:.55rem 1.1rem;font-weight:600}
 .ghost{background:none;border:1px solid var(--line);border-radius:10px;padding:.55rem 1rem}
 #status{min-height:1.4rem;margin:.8rem 0 0;color:var(--muted)}
+.share{margin:0 0 1.5rem;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:1rem;display:grid;gap:.6rem}
+.share[hidden],.banner[hidden]{display:none}
+.share h2{margin:0;font-size:1.1rem}
+.share p{margin:0;color:var(--muted);font-size:.92rem}
+.share textarea,.share input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:.5rem .65rem}
+.share textarea{resize:none;height:4.4rem;font-size:.85rem}
+.row{display:flex;gap:.6rem;flex-wrap:wrap}
+.row input{flex:1;min-width:10rem;width:auto}
+.banner{margin:0 0 1rem;padding:.7rem .9rem;border-radius:14px;background:var(--accent-soft);display:flex;gap:.8rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.banner p{margin:0;font-weight:600}
+body.ro form,body.ro #move,body.ro .acts,body.ro .nav{display:none}
+body.ro .dot{pointer-events:none}
 @media (prefers-reduced-motion:reduce){#bar{transition:none}}
 </style>
 </head>
 <body>
 <main>
+  <div class="banner" id="banner" hidden><p>Plan compartido, solo lectura</p><button class="ghost" id="mine" type="button">Ir a mi planning</button></div>
   <header>
     <p id="rel"></p>
     <h1 id="title"></h1>
@@ -91,9 +104,19 @@ form textarea{grid-column:1/-1;resize:vertical;min-height:2.6rem}
       <button class="arrow" id="next" aria-label="Día siguiente">›</button>
       <button id="goToday">Hoy</button>
       <button id="goTomorrow">Mañana</button>
+      <button id="shareBtn" aria-expanded="false" aria-controls="share">Compartir</button>
     </div>
     <div class="prog"><p id="count"></p><div class="track"><div id="bar"></div></div></div>
   </header>
+
+  <section class="share" id="share" hidden aria-label="Compartir">
+    <h2>Compartir este día</h2>
+    <p>Quien abra el enlace verá el planning tal y como está ahora, solo para leer. Si haces cambios, copia el enlace de nuevo.</p>
+    <textarea id="shareOut" readonly aria-label="Enlace para compartir"></textarea>
+    <div class="row"><button class="primary" id="copyLink" type="button">Copiar enlace</button><button class="ghost" id="copyCode" type="button">Copiar código</button></div>
+    <p>¿Te han pasado un enlace o un código? Pégalo aquí para verlo.</p>
+    <div class="row"><input id="shareIn" type="text" placeholder="Enlace o código" aria-label="Enlace o código recibido"><button class="ghost" id="openShared" type="button">Abrir</button></div>
+  </section>
 
   <ol id="tl" aria-label="Tareas del día"></ol>
 
@@ -125,11 +148,12 @@ const plus=(t,m)=>{const [h,mi]=t.split(':').map(Number);const v=(h*60+mi+m)%144
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function say(m){$('#status').textContent=m}
 
-let day=addDays(iso(new Date()),1), editing=null, firstRender=true;
+let day=addDays(iso(new Date()),1), editing=null, firstRender=true, RO=false, roData={};
 
 function render(){
   const today=iso(new Date()), now=nowHM(), isToday=day===today;
-  const list=(data[day]||[]).slice().sort((a,b)=>a.time.localeCompare(b.time));
+  const store=RO?roData:data;
+  const list=(store[day]||[]).slice().sort((a,b)=>a.time.localeCompare(b.time));
   const done=list.filter(t=>t.done).length;
   const next=list.find(t=>!t.done);
   const d=new Date(day+'T12:00');
@@ -141,6 +165,7 @@ function render(){
   $('#count').textContent=list.length?done+' de '+list.length+(list.length===1?' hecha':' hechas'):'Sin tareas todavía';
   $('#bar').style.width=list.length?(done/list.length*100)+'%':'0%';
   $('#move').hidden=!list.some(t=>!t.done);
+  if(!RO&&!$('#share').hidden)fillShare();
 
   const ol=$('#tl'); ol.replaceChildren();
   if(!list.length){
@@ -158,7 +183,8 @@ function render(){
     dot.type='button';
     dot.setAttribute('aria-pressed',String(t.done));
     dot.setAttribute('aria-label',(t.done?'Desmarcar: ':'Marcar como hecha: ')+t.title);
-    dot.onclick=()=>{t.done=!t.done;save();render()};
+    if(RO){dot.tabIndex=-1;dot.removeAttribute('aria-pressed');dot.setAttribute('aria-label',(t.done?'Hecha: ':'Pendiente: ')+t.title)}
+    else dot.onclick=()=>{t.done=!t.done;save();render()};
     const card=el('div','card');
     if(isNext)card.appendChild(el('span','badge','Siguiente'));
     card.appendChild(el('h3',null,t.title));
@@ -225,6 +251,38 @@ $('#goTomorrow').onclick=()=>go(addDays(iso(new Date()),1));
 $('#date').onchange=e=>{if(e.target.value)go(e.target.value)};
 
 render();
+/* Compartir: el plan viaja dentro del propio enlace, sin servidor */
+const enc=o=>{const b=new TextEncoder().encode(JSON.stringify(o));let s='';b.forEach(c=>s+=String.fromCharCode(c));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const dec=t=>{t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';const s=atob(t);return JSON.parse(new TextDecoder().decode(Uint8Array.from(s,c=>c.charCodeAt(0))))};
+function token(){return enc({d:day,t:(data[day]||[]).slice().sort((a,b)=>a.time.localeCompare(b.time)).map(t=>[t.time,t.title,t.note||'',t.done?1:0])})}
+function fillShare(){$('#shareOut').value=location.href.split('#')[0]+'#v='+token()}
+function parseShared(raw){
+  const m=String(raw).match(/[#&?]v=([\w-]+)/), tk=m?m[1]:String(raw).trim();
+  try{
+    const o=dec(tk);
+    if(!o||!/^\d{4}-\d{2}-\d{2}$/.test(o.d)||!Array.isArray(o.t))return null;
+    return {d:o.d,t:o.t.slice(0,200).map((r,i)=>({id:'s'+i,time:/^\d{2}:\d{2}$/.test(r[0])?r[0]:'00:00',title:String(r[1]||'').slice(0,120),note:String(r[2]||'').slice(0,300),done:!!r[3]}))};
+  }catch(e){return null}
+}
+function applyShared(s){RO=true;roData={[s.d]:s.t};day=s.d;document.body.classList.add('ro');$('#banner').hidden=false;$('#share').hidden=true;say('');firstRender=true;render()}
+function leaveShared(){
+  RO=false;roData={};document.body.classList.remove('ro');$('#banner').hidden=true;
+  if(location.hash.indexOf('v=')>-1){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}}
+  day=addDays(iso(new Date()),1);firstRender=true;render();
+}
+async function copy(text,msg){
+  try{await navigator.clipboard.writeText(text);say(msg)}
+  catch(e){const o=$('#shareOut'),old=o.value;o.value=text;o.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}o.value=old;say(ok?msg:'No se pudo copiar solo: selecciona el enlace y cópialo a mano.')}
+}
+$('#shareBtn').onclick=()=>{const p=$('#share');p.hidden=!p.hidden;$('#shareBtn').setAttribute('aria-expanded',String(!p.hidden));if(!p.hidden){fillShare();$('#shareOut').select()}};
+$('#copyLink').onclick=()=>{fillShare();copy($('#shareOut').value,'Enlace copiado.')};
+$('#copyCode').onclick=()=>copy(token(),'Código copiado.');
+$('#openShared').onclick=()=>{const s=parseShared($('#shareIn').value);if(s){$('#shareIn').value='';applyShared(s)}else say('No reconozco ese enlace o código.')};
+$('#mine').onclick=leaveShared;
+function fromHash(){if(location.hash.indexOf('v=')>-1){const s=parseShared(location.hash);if(s)applyShared(s)}}
+window.addEventListener('hashchange',()=>{if(location.hash.indexOf('v=')>-1)fromHash();else if(RO)leaveShared()});
+fromHash();
+
 setInterval(()=>{if(day===iso(new Date()))render()},60000);
 </script>
 </body>
