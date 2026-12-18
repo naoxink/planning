@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mi día en línea</title>
-<meta name="claude:search" content="Planificador de un día en forma de línea de tiempo vertical. Se añaden tareas con hora, se marcan una a una como hechas y siempre destaca la siguiente, sin perder de vista lo pasado ni lo que queda. Los datos se guardan en el navegador y cada día se puede compartir como enlace de solo lectura. Parecido a una agenda diaria o to-do list con timeline.">
+<meta name="claude:search" content="Planificador de un día en forma de línea de tiempo vertical. Se añaden tareas con hora, se marcan una a una como hechas y siempre destaca la siguiente, sin perder de vista lo pasado ni lo que queda. Los datos se guardan en el navegador y cada día se puede compartir como enlace de solo lectura y un plan recibido se puede importar al propio planning. Parecido a una agenda diaria o to-do list con timeline.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
 <style>
@@ -94,7 +94,7 @@ body.ro .dot{pointer-events:none}
 </head>
 <body>
 <main>
-  <div class="banner" id="banner" hidden><p>Plan compartido, solo lectura</p><button class="ghost" id="mine" type="button">Ir a mi planning</button></div>
+  <div class="banner" id="banner" hidden><p>Plan compartido, solo lectura</p><div class="row"><button class="primary" id="importBtn" type="button">Importar a mi planning</button><button class="ghost" id="mine" type="button">Ir a mi planning</button></div></div>
   <header>
     <p id="rel"></p>
     <h1 id="title"></h1>
@@ -265,10 +265,10 @@ function parseShared(raw){
   }catch(e){return null}
 }
 function applyShared(s){RO=true;roData={[s.d]:s.t};day=s.d;document.body.classList.add('ro');$('#banner').hidden=false;$('#share').hidden=true;say('');firstRender=true;render()}
-function leaveShared(){
+function leaveShared(to){
   RO=false;roData={};document.body.classList.remove('ro');$('#banner').hidden=true;
   if(location.hash.indexOf('v=')>-1){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}}
-  day=addDays(iso(new Date()),1);firstRender=true;render();
+  day=typeof to==='string'?to:addDays(iso(new Date()),1);firstRender=true;render();
 }
 async function copy(text,msg){
   try{await navigator.clipboard.writeText(text);say(msg)}
@@ -278,7 +278,22 @@ $('#shareBtn').onclick=()=>{const p=$('#share');p.hidden=!p.hidden;$('#shareBtn'
 $('#copyLink').onclick=()=>{fillShare();copy($('#shareOut').value,'Enlace copiado.')};
 $('#copyCode').onclick=()=>copy(token(),'Código copiado.');
 $('#openShared').onclick=()=>{const s=parseShared($('#shareIn').value);if(s){$('#shareIn').value='';applyShared(s)}else say('No reconozco ese enlace o código.')};
-$('#mine').onclick=leaveShared;
+function importShared(){
+  const d=day, src=roData[d]||[];
+  const mine=data[d]=data[d]||[];
+  let n=0;
+  src.forEach(t=>{
+    if(mine.some(x=>x.time===t.time&&x.title===t.title))return;
+    mine.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),time:t.time,title:t.title,note:t.note,done:false});
+    n++;
+  });
+  save();
+  const skipped=src.length-n;
+  leaveShared(d);
+  say(n?n+(n===1?' tarea importada':' tareas importadas')+' como pendientes.'+(skipped?' '+skipped+(skipped===1?' ya estaba en tu planning.':' ya estaban en tu planning.'):''):'No había tareas nuevas: todas ya estaban en tu planning.');
+}
+$('#mine').onclick=()=>leaveShared();
+$('#importBtn').onclick=importShared;
 function fromHash(){if(location.hash.indexOf('v=')>-1){const s=parseShared(location.hash);if(s)applyShared(s)}}
 window.addEventListener('hashchange',()=>{if(location.hash.indexOf('v=')>-1)fromHash();else if(RO)leaveShared()});
 fromHash();
